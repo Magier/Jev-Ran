@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import (  # noqa: E402
+from common import (
     TIMEOUT_EXIT_CODES,
     clean_text,
     finalize,
@@ -41,7 +41,7 @@ SEVERITY_MAP = {
 _METAVAR = re.compile(r"\$[A-Z][A-Z0-9_]*")
 _ADVICE = re.compile(
     r"\b(use|instead|consider|avoid|ensure|set|prefer|replace|do not|don't|validate|sanitize|escape|remove)\b",
-    re.I,
+    re.IGNORECASE,
 )
 TEST_DIR = re.compile(r"(^|/)(tests?|__tests__|spec)(/|$)|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$")
 

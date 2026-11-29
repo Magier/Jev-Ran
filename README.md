@@ -449,7 +449,7 @@ gh workflow run security-scan.yml --ref <branch>
 Leave *verify_secrets* off unless you want TruffleHog to send candidate
 secrets to their providers for live verification.
 
-Four jobs run in parallel and do not block each other:
+Seven checks run in parallel and do not block each other:
 
 | Job | Tool | Scans |
 |---|---|---|
@@ -457,6 +457,9 @@ Four jobs run in parallel and do not block each other:
 | Code security | Semgrep + pinned `semgrep-rules` (security category only) | Python and JS/TS application code and tests |
 | Vulnerable dependencies | OSV-Scanner, offline databases | manifests and lockfiles; files it cannot analyze are listed as coverage gaps |
 | Privacy | built-in (`.github/security-scan/privacy_scan.py`) | every tracked text file for personal data, and dataset values copied into code or tests |
+| Python lint | ruff | Python code and tests, using the `[tool.ruff]` config in `pyproject.toml`; never runs `--fix` |
+| Python security lint | bandit | Python code and tests; `assert` in tests is ignored and counted, and `# nosec` suppressions are counted |
+| JavaScript lint | oxlint | JS/TS code and tests with oxlint's default correctness rules, or `.oxlintrc.json` if present |
 
 **Find the report:** the run's *Summary* page shows the Markdown report. The
 artifact **`security-report`** contains `security-report.json`, which is the
@@ -470,8 +473,8 @@ scanner crashes, times out, or leaves a missing or malformed result. That
 scanner is named in the report and everything else is still published.
 
 Scanner versions and checksums are pinned in the workflow's `env:` block;
-semgrep's Python dependencies are hash-locked in
-`.github/security-scan/semgrep-requirements.txt`. Tests for the result
+semgrep's and bandit's Python dependencies are hash-locked in
+`.github/security-scan/semgrep-requirements.txt` and `bandit-requirements.txt`. Tests for the result
 handling: `python3 -m unittest discover -s .github/security-scan/tests`.
 
 ## Scope

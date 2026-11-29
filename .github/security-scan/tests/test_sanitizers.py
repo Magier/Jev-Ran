@@ -16,12 +16,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-import sanitize_osv  # noqa: E402
-import sanitize_semgrep  # noqa: E402
-import sanitize_trufflehog  # noqa: E402
+import sanitize_osv
+import sanitize_semgrep
+import sanitize_trufflehog
 
-SYNTHETIC_SECRET = "".join(["SYNTH", "ETIC", "-", "x9Q2", "-", "NOT-A-REAL-KEY", "-7f3a"])
-SYNTHETIC_EMAIL = "".join(["committer", "@", "synthetic-author", ".", "de"])
+SYNTHETIC_SECRET = "".join(["SYNTH", "ETIC", "-", "x9Q2", "-", "NOT-A-REAL-KEY", "-7f3a"])  # noqa: FLY002 -- split on purpose so the literal never appears in source
+SYNTHETIC_EMAIL = "".join(["committer", "@", "synthetic-author", ".", "de"])  # noqa: FLY002 -- split on purpose so the literal never appears in source
 
 
 def git_repo(files: dict[str, str]) -> Path:

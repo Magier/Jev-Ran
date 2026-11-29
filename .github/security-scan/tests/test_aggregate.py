@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
 sys.path.insert(0, str(SCRIPTS))
 
-from common import CHECKS, finalize, make_finding, new_result, write_result  # noqa: E402
+from common import CHECKS, finalize, make_finding, new_result, write_result
 
 AGGREGATE = SCRIPTS / "aggregate.py"
 
@@ -83,10 +83,10 @@ class AggregateCase(unittest.TestCase):
         self.assertIn("No findings", md)
 
     def test_completed_scan_with_findings_is_advisory(self) -> None:
-        self.put("secrets", completed("secrets"))
+        for check in CHECKS:
+            self.put(check, completed(check))
         self.put("code", completed("code", [synthetic_finding(1, severity="high"), synthetic_finding(2)]))
         self.put("dependencies", completed("dependencies", [synthetic_finding(3, rule="GHSA-test-0000-0000")]))
-        self.put("privacy", completed("privacy"))
         rc, report, md = self.run_aggregate()
         self.assertEqual(rc, 0, "findings alone must not fail CI in this version")
         self.assertEqual(report["overall_status"], "complete")
@@ -102,9 +102,10 @@ class AggregateCase(unittest.TestCase):
 
     def test_missing_result_preserves_other_findings_and_fails(self) -> None:
         # secrets job produced nothing; code has findings; the rest are clean.
+        for check in CHECKS:
+            if check != "secrets":
+                self.put(check, completed(check))
         self.put("code", completed("code", [synthetic_finding(1), synthetic_finding(2)]))
-        self.put("dependencies", completed("dependencies"))
-        self.put("privacy", completed("privacy"))
         rc, report, md = self.run_aggregate()
         self.assertEqual(rc, 1, "an incomplete scan must fail CI")
         self.assertEqual(report["overall_status"], "incomplete")
@@ -122,9 +123,11 @@ class AggregateCase(unittest.TestCase):
     # ---- further failure modes ----------------------------------------------
 
     def test_malformed_and_errored_results_are_incomplete(self) -> None:
+        for check in CHECKS:
+            self.put(check, completed(check))
         self.put("secrets", completed("secrets", [synthetic_finding(1)]))
         bad = self.results / "scan-result-code" / "code.json"
-        bad.parent.mkdir()
+        bad.parent.mkdir(exist_ok=True)
         bad.write_text("{not json")
         self.put("dependencies", completed("dependencies", status="timeout", reason="osv-scanner exceeded 20m"))
         self.put("privacy", {**completed("privacy"), "schema_version": 99})
@@ -143,6 +146,18 @@ class AggregateCase(unittest.TestCase):
         self.assertEqual(report["incomplete_tools"][0]["reason"], "semgrep exited with 2")
         self.assertIn("semgrep (error)", md)
 
+    def test_linter_crash_is_named_and_others_kept(self) -> None:
+        for check in CHECKS:
+            self.put(check, completed(check))
+        self.put("python-security", completed("python-security", [synthetic_finding(7, rule="B602")]))
+        self.put("javascript-lint", completed("javascript-lint", status="error", reason="oxlint printed no JSON report"))
+        rc, report, md = self.run_aggregate()
+        self.assertEqual(rc, 1)
+        self.assertEqual([(i["check"], i["tool"]) for i in report["incomplete_tools"]], [("javascript-lint", "oxlint")])
+        self.assertEqual(report["finding_count"], 1)
+        self.assertIn("oxlint (error)", md)
+        self.assertIn("Python security lint", md)
+
     def test_explicit_skip_is_complete(self) -> None:
         for check in CHECKS:
             self.put(check, completed(check))
@@ -155,7 +170,7 @@ class AggregateCase(unittest.TestCase):
     def test_no_results_at_all(self) -> None:
         rc, report, _ = self.run_aggregate()
         self.assertEqual(rc, 1)
-        self.assertEqual(len(report["incomplete_tools"]), 4)
+        self.assertEqual(len(report["incomplete_tools"]), len(CHECKS))
 
     def test_unexpected_fields_are_dropped_and_markdown_escaped(self) -> None:
         sentinel = "SYNTHETIC-" + "SNIPPET-" + "VALUE"

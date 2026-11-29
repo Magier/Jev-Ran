@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import tracked_files  # noqa: E402
+from common import tracked_files
 
 LANGUAGE_EXTENSIONS = {
     "python": (".py", ".pyi", ".pyw"),

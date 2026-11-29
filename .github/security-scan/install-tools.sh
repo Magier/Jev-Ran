@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Install one pinned scanner into $TOOLS_DIR, verifying a SHA-256 checksum.
 #
-#   install-tools.sh trufflehog | osv-scanner | semgrep
+#   install-tools.sh trufflehog | osv-scanner | semgrep | ruff | oxlint | bandit
 #
 # Versions and checksums come from the environment (set in the workflow's
 # top-level `env:` block), so the workflow file is the single place to bump
-# them. Semgrep and its dependencies are hash-locked in
-# semgrep-requirements.txt; its rules come from a pinned semgrep-rules commit.
+# them. Semgrep and bandit, with their dependencies, are hash-locked in
+# semgrep-requirements.txt and bandit-requirements.txt; semgrep's rules come
+# from a pinned semgrep-rules commit.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -54,6 +55,33 @@ case "${1:?tool name required}" in
     git -C "$rules" checkout --quiet --detach FETCH_HEAD
     test "$(git -C "$rules" rev-parse HEAD)" = "$SEMGREP_RULES_COMMIT"
     echo "semgrep-rules $SEMGREP_RULES_COMMIT"
+    ;;
+  ruff)
+    : "${RUFF_VERSION:?}" "${RUFF_SHA256:?}"
+    tarball="ruff-x86_64-unknown-linux-gnu.tar.gz"
+    fetch "https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/${tarball}" "$dl/$tarball"
+    verify "$dl/$tarball" "$RUFF_SHA256"
+    tar -xzf "$dl/$tarball" -C "$dl"
+    install -m 0755 "$dl/ruff-x86_64-unknown-linux-gnu/ruff" "$TOOLS_DIR/ruff"
+    "$TOOLS_DIR/ruff" --version
+    ;;
+  oxlint)
+    : "${OXLINT_VERSION:?}" "${OXLINT_SHA256:?}"
+    tarball="oxlint-x86_64-unknown-linux-gnu.tar.gz"
+    fetch "https://github.com/oxc-project/oxc/releases/download/oxlint_v${OXLINT_VERSION}/${tarball}" "$dl/$tarball"
+    verify "$dl/$tarball" "$OXLINT_SHA256"
+    tar -xzf "$dl/$tarball" -C "$dl"
+    install -m 0755 "$dl/oxlint-x86_64-unknown-linux-gnu" "$TOOLS_DIR/oxlint"
+    "$TOOLS_DIR/oxlint" --version
+    ;;
+  bandit)
+    : "${BANDIT_VERSION:?}"
+    grep -q "^bandit==${BANDIT_VERSION} " "$here/bandit-requirements.txt" \
+      || { echo "bandit-requirements.txt does not pin bandit==${BANDIT_VERSION}" >&2; exit 1; }
+    python3 -m venv "$TOOLS_DIR/bandit-venv"
+    "$TOOLS_DIR/bandit-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+      --require-hashes --only-binary=:all: --no-deps -r "$here/bandit-requirements.txt"
+    "$TOOLS_DIR/bandit-venv/bin/bandit" --version | head -n 1
     ;;
   *)
     echo "unknown tool: $1" >&2

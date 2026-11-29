@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import CHECKS, finalize, new_result, write_result  # noqa: E402
+from common import CHECKS, finalize, new_result, write_result
 
 
 def main(argv: list[str] | None = None) -> int:

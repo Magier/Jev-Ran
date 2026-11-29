@@ -33,7 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import clean_text, finalize, make_finding, new_result, tracked_files, write_result  # noqa: E402
+from common import clean_text, finalize, make_finding, new_result, tracked_files, write_result
 
 VERSION = "1.0.0"
 MAX_BYTES = 2 * 1024 * 1024
@@ -64,7 +64,7 @@ COMMON_TLDS = {
 RESERVED_DOMAIN = re.compile(
     r"(^|\.)(example\.(com|net|org)|example|test|invalid|localhost|local|"
     r"users\.noreply\.github\.com|noreply\.github\.com)$",
-    re.I,
+    re.IGNORECASE,
 )
 NON_PERSONAL_LOCAL = {
     "noreply", "no-reply", "donotreply", "do-not-reply", "git", "support", "info", "admin", "security",
@@ -446,7 +446,7 @@ def scan(repo: Path) -> dict:
             kind, severity, fix = RULES[rule]
             conf = "high" if "high" in g["conf"] else "medium" if "medium" in g["conf"] else "low"
             where = f"{category(path)} file" + (" (test)" if TEST_PATH.search(path) else "")
-            extra = {"field": sorted(g["fields"])[0]} if g.get("fields") else {}
+            extra = {"field": min(g["fields"])} if g.get("fields") else {}
             findings.append(
                 make_finding(
                     rule_id=rule,
