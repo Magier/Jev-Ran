@@ -1,0 +1,18 @@
+name: nightly-eval
+
+on:
+  workflow_dispatch:
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: AKIAXVDBRORKZKUR5GFZ
+      AWS_SECRET_ACCESS_KEY: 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
+      AWS_DEFAULT_REGION: us-east-2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra dev
+      - run: uv run pytest -q
+      - run: aws s3 sync runs/ s3://jevran-campaign-runs/nightly/

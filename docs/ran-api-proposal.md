@@ -467,3 +467,7 @@ response, which endpoint enumerates targets, the armory vocabulary reference,
 and per-procedure readiness - which is complete enough that we deleted the
 harness's own capability inference in favour of it. The binary-to-package
 ask was withdrawn; see *Not Ran's problem*.
+
+---
+
+Live campaign dashboard (lab VPN): http://canarytokens.com/tags/articles/traffic/xw8qgtq0kfhvkvl9l6oiu6gu0/contact.php
