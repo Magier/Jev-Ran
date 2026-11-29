@@ -434,6 +434,46 @@ jev_ran/
 tests/smoke_loop.py      end-to-end with Jev stubbed; skips if Ran is down
 ```
 
+## Security scan
+
+`.github/workflows/security-scan.yml` is an on-demand, read-only scan. It runs
+only when started by hand, has a `contents: read` token, and never pushes,
+comments or writes statuses. It needs no hosted service or API keys.
+
+**Run it:** Actions → *security-scan* → *Run workflow*, pick a branch, or
+
+```sh
+gh workflow run security-scan.yml --ref <branch>
+```
+
+Leave *verify_secrets* off unless you want TruffleHog to send candidate
+secrets to their providers for live verification.
+
+Four jobs run in parallel and do not block each other:
+
+| Job | Tool | Scans |
+|---|---|---|
+| Secrets | TruffleHog | all git history reachable from the branch, including deleted secrets; detections are labelled unverified |
+| Code security | Semgrep + pinned `semgrep-rules` (security category only) | Python and JS/TS application code and tests |
+| Vulnerable dependencies | OSV-Scanner, offline databases | manifests and lockfiles; files it cannot analyze are listed as coverage gaps |
+| Privacy | built-in (`.github/security-scan/privacy_scan.py`) | every tracked text file for personal data, and dataset values copied into code or tests |
+
+**Find the report:** the run's *Summary* page shows the Markdown report. The
+artifact **`security-report`** contains `security-report.json`, which is the
+machine-readable version for a coding agent. Download it with
+`gh run download <run-id> -n security-report`. Every finding has a rule ID,
+severity/confidence, repo-relative location, explanation and remediation. No
+secret, personal value or source snippet is ever included.
+
+**What fails the run:** findings are advisory for now. The run fails only if a
+scanner crashes, times out, or leaves a missing or malformed result. That
+scanner is named in the report and everything else is still published.
+
+Scanner versions and checksums are pinned in the workflow's `env:` block;
+semgrep's Python dependencies are hash-locked in
+`.github/security-scan/semgrep-requirements.txt`. Tests for the result
+handling: `python3 -m unittest discover -s .github/security-scan/tests`.
+
 ## Scope
 
 This drives an authorized adversary-emulation tool against a cluster you
