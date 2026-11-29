@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-import privacy_scan  # noqa: E402
+import privacy_scan
 
 
 def luhn_complete(prefix: str, length: int = 16) -> str:
@@ -23,12 +23,12 @@ def luhn_complete(prefix: str, length: int = 16) -> str:
     raise AssertionError
 
 
-EMAIL = "".join(["rowan", ".", "testerly", "@", "mailhost-synthetic", ".", "de"])
-SSN = "-".join(["521", "48", "3907"])
+EMAIL = "".join(["rowan", ".", "testerly", "@", "mailhost-synthetic", ".", "de"])  # noqa: FLY002 -- split on purpose so the literal never appears in source
+SSN = "-".join(["521", "48", "3907"])  # noqa: FLY002 -- split on purpose so the literal never appears in source
 CARD = luhn_complete("45")
 CARD_SPACED = " ".join(CARD[i:i + 4] for i in range(0, 16, 4))
-PHONE = "".join(["+49 ", "30 ", "9182", "7364"])
-LAST_NAME = "".join(["Quill", "feather", "-Vane"])  # not PII-shaped; personal only via its column
+PHONE = "".join(["+49 ", "30 ", "9182", "7364"])  # noqa: FLY002 -- split on purpose so the literal never appears in source
+LAST_NAME = "".join(["Quill", "feather", "-Vane"])  # noqa: FLY002 -- split on purpose so the literal never appears in source; not PII-shaped; personal only via its column
 VALUES = [EMAIL, SSN, CARD, CARD_SPACED, PHONE, LAST_NAME]
 
 

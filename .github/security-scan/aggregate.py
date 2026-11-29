@@ -20,13 +20,14 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import CHECKS, SCHEMA_VERSION, SEVERITIES, STATUSES, clean_text, utc_now  # noqa: E402
+from common import CHECKS, SCHEMA_VERSION, SEVERITIES, STATUSES, clean_text, utc_now
 
-TITLES = {"secrets": "Secrets", "code": "Code security", "dependencies": "Vulnerable dependencies", "privacy": "Privacy"}
+TITLES = {"secrets": "Secrets", "code": "Code security", "dependencies": "Vulnerable dependencies", "privacy": "Privacy",
+          "python-lint": "Python lint", "python-security": "Python security lint", "javascript-lint": "JavaScript lint"}
 SEV_ORDER = {s: i for i, s in enumerate(SEVERITIES)}
 LOCATION_KEYS = {"path", "line", "end_line", "commit", "in_current_tree", "column", "field"}
 FINDING_SCALARS = {"rule_id", "severity", "confidence", "message", "remediation", "verification", "occurrences",
-                   "cvss_max", "category", "field"}
+                   "cvss_max", "category", "field", "rule_name", "help_url"}
 FINDING_LISTS = {"lines", "cwe", "aliases"}
 MAX_TABLE_ROWS = 50
 SUMMARY_LIMIT = 900_000  # GitHub caps a step summary at 1 MiB
@@ -264,6 +265,23 @@ def render_markdown(report: dict) -> str:
                    f"datasets parsed: {priv.get('datasets_parsed', 0)}.")
         for lim in priv.get("limits") or []:
             out.append(f"  - {md(lim)}")
+    for check in ("python-lint", "python-security", "javascript-lint"):
+        t = report["tools"].get(check) or {}
+        cov = t.get("coverage") or {}
+        if not cov:
+            continue
+        parts = [f"config: {cov['config']}"] if cov.get("config") else []
+        for key, label in (("files_scanned", "files scanned"), ("test_files_scanned", "tests"),
+                           ("rules_enabled", "rules"), ("nosec_suppressions", "nosec suppressions"),
+                           ("assert_findings_in_tests_ignored", "asserts in tests ignored")):
+            if cov.get(key) is not None:
+                parts.append(f"{label}: {cov[key]}")
+        for key in ("files_with_errors", "files_with_parse_errors"):
+            if cov.get(key):
+                parts.append(f"⚠️ {len(cov[key])} file(s) could not be analyzed")
+        if t.get("status") == "skipped":
+            parts.insert(0, t.get("status_reason", "skipped"))
+        out.append(f"- **{TITLES[check]} ({md(t.get('tool'))}):** {md('; '.join(parts))}")
     out.append("")
     text = "\n".join(out)
     if len(text.encode("utf-8")) > SUMMARY_LIMIT:

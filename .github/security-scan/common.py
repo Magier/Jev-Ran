@@ -13,8 +13,9 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 SCHEMA_VERSION = 1
 
@@ -24,6 +25,9 @@ CHECKS: dict[str, str] = {
     "code": "semgrep",
     "dependencies": "osv-scanner",
     "privacy": "privacy-scan",
+    "python-lint": "ruff",
+    "python-security": "bandit",
+    "javascript-lint": "oxlint",
 }
 
 STATUSES = ("completed", "error", "timeout", "skipped")
@@ -38,7 +42,7 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def utc_now() -> str:
-    return _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
+    return _dt.datetime.now(_dt.UTC).replace(microsecond=0).isoformat()
 
 
 def clean_text(value: Any, limit: int = 400) -> str:
@@ -71,8 +75,7 @@ def repo_relative(path: str | os.PathLike[str], root: str | os.PathLike[str] | N
     norm = os.path.normpath(raw).replace(os.sep, "/")
     if norm.startswith("../") or norm == ".." or os.path.isabs(norm):
         return "<outside-repository>"
-    if norm.startswith("./"):
-        norm = norm[2:]
+    norm = norm.removeprefix("./")
     return clean_text(norm, 300)
 
 

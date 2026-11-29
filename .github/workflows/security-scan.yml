@@ -33,6 +33,14 @@ env:
   SEMGREP_VERSION: "1.185.0"
   # semgrep/semgrep-rules commit (2026-11-10); only category=security rules are used.
   SEMGREP_RULES_COMMIT: "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+  # Linters. ruff and oxlint checksums are the linux x86_64 release assets'
+  # SHA-256 (matching GitHub's asset digest); bandit and its dependencies are
+  # hash-locked in .github/security-scan/bandit-requirements.txt.
+  RUFF_VERSION: "0.17.5"
+  RUFF_SHA256: "7d261fc981a784668e19e9fa6ad437bfd95b67f2dc263fc1eab87d54d72fcc90"
+  OXLINT_VERSION: "1.93.0"
+  OXLINT_SHA256: "6d0d37cb51d01449714f04e2dff0d87dca66c39a72544f667b29808899d2db39"
+  BANDIT_VERSION: "1.9.4"
   # Per-scanner limit, enforced inside each job so a timeout still yields a
   # result that names the tool. Job-level timeout-minutes is the backstop.
   SCAN_TIMEOUT: "20m"
@@ -166,9 +174,62 @@ jobs:
         if: always()
         run: python3 -I repo/.github/security-scan/result_tool.py assert-complete "$RUNNER_TEMP/result/privacy.json"
 
+  lint:
+    name: Lint (${{ matrix.tool }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      # Each linter is independent: a failure in one must not cancel the others.
+      fail-fast: false
+      matrix:
+        include:
+          - tool: ruff
+            check: python-lint
+          - tool: bandit
+            check: python-security
+          - tool: oxlint
+            check: javascript-lint
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install ${{ matrix.tool }}
+        continue-on-error: true
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: bash repo/.github/security-scan/install-tools.sh "$TOOL"
+
+      - name: Lint code and tests
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: bash repo/.github/security-scan/scan-lint.sh "$TOOL"
+
+      - name: Upload sanitized result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-result-${{ matrix.check }}
+          path: ${{ runner.temp }}/result/${{ matrix.check }}.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail job if the linter did not complete
+        if: always()
+        env:
+          CHECK: ${{ matrix.check }}
+        run: python3 -I repo/.github/security-scan/result_tool.py assert-complete "$RUNNER_TEMP/result/$CHECK.json"
+
   report:
     name: Report
-    needs: [secrets, code, dependencies, privacy]
+    needs: [secrets, code, dependencies, privacy, lint]
     # Runs even when a scanner job failed, timed out, or was cancelled.
     if: ${{ always() }}
     runs-on: ubuntu-24.04

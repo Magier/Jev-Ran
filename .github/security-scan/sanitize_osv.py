@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import (  # noqa: E402
+from common import (
     TIMEOUT_EXIT_CODES,
     clean_text,
     finalize,
@@ -30,7 +30,7 @@ from common import (  # noqa: E402
     repo_relative,
     write_result,
 )
-from detect import dependency_files  # noqa: E402
+from detect import dependency_files
 
 EXIT_CLEAN, EXIT_NO_PACKAGES, EXIT_GENERAL = 0, 128, 127
 _SCANNED = re.compile(r"Scanned (.+?) file and found (\d+) packages?")
