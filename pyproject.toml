@@ -1,0 +1,55 @@
+[project]
+name = "jev-ran"
+version = "0.1.0"
+description = "Agent loop driving Ran adversary-emulation campaigns with Jev (TypeSafe System One) as the decision driver."
+requires-python = ">=3.11"
+dependencies = [
+    "starlette>=0.37",
+    "uvicorn>=0.30",
+    "typesafe-sdk>=0.7.1",
+    "httpx>=0.27",
+    "httpx-sse>=0.4",
+    "pydantic>=2.7",
+    "rich>=13.7",
+    "typer>=0.12",
+    "python-dotenv>=1.0",
+    "anthropic>=0.40",
+    "openai>=1.50",
+]
+
+[project.scripts]
+jev-ran = "jev_ran.__main__:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["jev_ran"]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.6", "mypy>=1.11", "pytest>=8", "pytest-asyncio>=0.24", "pyte>=0.8"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.mypy]
+# 3.12, not the 3.11 in `requires-python`. numpy 2.5's stubs use `type`
+# statements, which are 3.12+, and checking against 3.11 made mypy abort on that
+# stub with "errors prevented further checking" - so nothing in `jev_ran` was
+# type-checked at all while the run reported a single unrelated error and looked
+# like it had only one problem. Nothing here imports numpy; it arrives
+# transitively through a dependency.
+#
+# Raise `requires-python` to match if 3.11 support is no longer wanted; until
+# then this only means the type checker assumes a slightly newer runtime than
+# the package claims to support.
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = true

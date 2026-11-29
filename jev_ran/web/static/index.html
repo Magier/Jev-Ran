@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Jev drives Ran</title>
+<style>
+:root{
+  --bg:#0f1115; --panel:#161922; --line:#262b38; --ink:#e6e9ef; --dim:#8b93a7;
+  --cyan:#58d6d6; --green:#5fd68a; --red:#f0736a; --amber:#e8b464; --violet:#b58cf0; --blue:#6aa9f0;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:13px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{display:grid;grid-template-columns:1fr 3px var(--aside,480px);grid-template-rows:1fr;height:100vh}
+.badge{padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim);white-space:nowrap;font-size:11px}
+.badge.live{color:var(--red);border-color:var(--red)} .badge.dry{color:var(--amber);border-color:var(--amber)}
+.badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.brand{font-weight:600;font-size:14px}
+.brand .jev{color:var(--cyan)} .brand .ran{color:var(--green)}
+.obj{color:var(--dim);margin-top:4px;word-break:break-word}
+.obj .steer{color:var(--amber)}
+#phase.idle{color:var(--amber)}
+iframe{width:100%;height:100%;border:0;background:#fff}
+/* Drag handle between Ran and the harness panel. */
+#splitter{cursor:col-resize;background:var(--line);position:relative;touch-action:none}
+#splitter::before{content:"";position:absolute;inset:0 -5px}
+#splitter:hover,#splitter:focus-visible,#splitter.dragging{background:var(--cyan);outline:0}
+#splitter::after{content:"";position:absolute;top:50%;left:0;width:3px;height:24px;margin-top:-12px;
+  border-radius:2px;background:#4a5268}
+#splitter:hover::after,#splitter.dragging::after{background:#0f1115}
+/* While dragging, the iframe must not swallow pointer events. */
+body.resizing{cursor:col-resize;user-select:none}
+body.resizing iframe{pointer-events:none}
+aside{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.card h2{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.row{display:flex;justify-content:space-between;gap:10px;padding:1px 0}
+.row .k{color:var(--dim)} .row .v{font-variant-numeric:tabular-nums}
+.gauge{display:grid;grid-template-columns:78px 1fr 62px;gap:8px;align-items:center;padding:2px 0}
+.gauge .lbl{color:var(--dim)}
+.bar{height:6px;border-radius:3px;background:#242938;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.action{font-weight:600;word-break:break-all;margin:6px 0 2px}
+.pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;border:1px solid}
+.pill.exec{color:var(--green);border-color:var(--green)} .pill.tie{color:var(--amber);border-color:var(--amber)}
+.dist{display:grid;grid-template-columns:44px 1fr;gap:6px;align-items:center;font-size:12px;margin-top:2px}
+.dist .p{color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
+.dist .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dist .n.win{color:var(--ink);font-weight:600}
+.dist .n:not(.win){color:var(--dim)}
+/* the tactic narrowing that precedes the action choice */
+#tactic{margin-bottom:9px;padding-bottom:9px;border-bottom:1px solid var(--line);display:none}
+.action{margin-top:2px;line-height:1.7}
+.action .pill{vertical-align:baseline}
+#tactic.show{display:block}
+#tactic .head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+#tactic .name{font-weight:600;color:var(--green)}
+#tactic .narrowed{color:var(--dim);font-size:11px}
+.step-label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+/* label and value on one line: two words of scaffolding per fact was more
+   scaffolding than fact. */
+.fact{display:flex;gap:8px;align-items:baseline;margin:3px 0}
+/* The scores judge the decision above them, so they need a gap that says
+   so - against the distribution rows they read as one more row. */
+.scores{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.fact>.k{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);
+  min-width:48px}
+.fact>.v{font-weight:600;word-break:break-all}
+.tag{display:inline-block;padding:0 5px;margin-right:6px;border-radius:3px;font-size:10px;
+  background:#232838;color:var(--dim)}
+.tag.other{background:#3a2f1e;color:var(--amber)}
+/* what the delegate decided, and why */
+.adj{margin-top:6px;padding:6px 8px;border-left:2px solid var(--violet);background:#1a1826;
+  border-radius:0 5px 5px 0}
+.adj .why{color:var(--dim);margin-top:3px;font-size:12px}
+/* An outstanding delegate call: amber, because the wait is a cost. */
+.asking{margin-top:6px;padding:6px 8px;border-left:2px solid var(--amber);
+  background:#241f18;border-radius:0 4px 4px 0;font-size:12px}
+.asking .why{color:var(--dim);margin-top:3px}
+.sent{margin-top:5px;font-size:11px}
+.sent summary{color:var(--dim);cursor:pointer}
+.sent pre{margin:5px 0 0;padding:7px;max-height:340px;overflow:auto;
+  background:#12141a;border:1px solid var(--line);border-radius:4px;
+  white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.45}
+.pill.tie{color:var(--violet);border-color:var(--violet)}
+.pill.blocked{color:var(--red);border-color:var(--red)}
+.turns{display:inline-flex;gap:5px;align-items:center}
+.turns input{width:56px;padding:2px 5px;background:#12141a;color:inherit;
+  border:1px solid var(--line);border-radius:4px;font:inherit}
+.blocked-why{margin-top:6px;padding:6px 8px;border-left:2px solid var(--red);background:#251a1a;
+  border-radius:0 4px 4px 0;font-size:12px}
+ul.plain{margin:0;padding:0;list-style:none}
+ul.plain li{padding:2px 0;border-bottom:1px solid #1e2330;word-break:break-word}
+ul.plain li:last-child{border-bottom:0}
+.muted{color:var(--dim)} .warn{color:var(--amber)} .bad{color:var(--red)} .good{color:var(--green)}
+/* controls */
+#controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button{font:inherit;padding:4px 11px;border-radius:6px;border:1px solid var(--line);
+  background:#1d2130;color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--cyan);color:var(--cyan)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{border-color:var(--cyan);color:var(--cyan)}
+button.on{background:var(--cyan);border-color:var(--cyan);color:#0f1115;font-weight:600}
+button.danger:hover:not(:disabled){border-color:var(--red);color:var(--red)}
+/* pushed to the far right of the control row: destructive, and not part of the
+   step/auto flow */
+button.icon{margin-left:auto;padding:3px 9px;font-size:14px;line-height:1.1}
+#waiting{margin-top:8px;padding:7px 9px;border-radius:6px;border:1px dashed var(--amber);
+  color:var(--amber);display:none}
+#waiting summary{cursor:pointer;list-style:none;outline:0}
+#waiting summary::-webkit-details-marker{display:none}
+#waiting summary::before{content:"▸ "}
+#waiting[open] summary::before{content:"▾ "}
+#waiting.show{display:block}
+#waiting .what{color:var(--ink);font-weight:600}
+#waitDetail{margin-top:5px;max-height:190px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+/* The phase line never changes height, so the buttons below it never move.
+   Two lines' worth: the longest messages wrap once. */
+#phase{min-height:30px;max-height:30px;margin-bottom:5px;line-height:15px;overflow:hidden;
+       display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical}
+#controlCard h2{position:relative}
+.gear{position:absolute;right:0;top:-2px;background:none;border:0;color:var(--dim);
+      cursor:pointer;font-size:13px;line-height:1;padding:0 2px}
+.gear:hover,.gear.on{color:var(--cyan)}
+#stopsWrap{margin-top:8px;padding-top:7px;border-top:1px solid var(--line)}
+.menuTitle{color:var(--dim);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+           margin-bottom:4px}
+#stops{margin-top:4px;display:grid;gap:1px}
+#stops label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim);cursor:pointer}
+#stops input{accent-color:var(--cyan);margin:0}
+#log{font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:260px;overflow-y:auto}
+#log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0}
+#log .t{color:#5d6478} .kind{display:inline-block;min-width:118px}
+@media (max-width:1100px){
+  #app{grid-template-columns:1fr;grid-template-rows:45vh 3px 1fr}
+  #splitter{cursor:row-resize}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <iframe id="ran" title="Ran"></iframe>
+  <div id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panels"
+       tabindex="0" title="Drag to resize · double-click to reset · arrow keys to nudge"></div>
+  <aside>
+    <div class="card">
+      <div class="badges">
+        <span class="brand" id="brand" title=""><span class="jev">Jev</span> drives
+          <span class="ran">Ran</span></span>
+        <span class="badge" id="turn">turn –</span>
+        <span class="badge" id="mode"></span>
+        <span class="badge" id="model"></span>
+        <span class="badge" id="delegate"></span>
+      </div>
+      <!-- Only operator guidance is shown; the objective lives on the brand's
+           tooltip, since it is set once and read rarely. -->
+      <div class="obj" id="objective" style="display:none"></div>
+    </div>
+    <div class="card" id="controlCard">
+      <h2>Pacing <span class="muted" id="modeLabel"></span>
+        <button id="btnStops" class="gear" title="Where to stop">⚙</button></h2>
+      <!-- Fixed height. It used to size to its content, so every appearing or
+           vanishing line shifted the buttons under the cursor. -->
+      <div id="phase" class="muted"></div>
+      <div id="controls">
+        <button id="btnStep" class="primary" title="Advance one checkpoint (n)">Step ▸</button>
+        <button id="btnAuto" title="Run without stopping (a)">Auto ▸▸</button>
+        <button id="btnPause" title="Stop at the next checkpoint (p)">Pause ‖</button>
+        <button id="btnStop" class="danger" title="End the campaign; it cannot be resumed">Stop</button>
+        <label class="turns muted">max turns
+          <input id="maxTurns" type="number" min="0" step="1" placeholder="∞"></label>
+        <button id="btnReset" class="danger icon"
+                title="Reset harness state">↺</button>
+      </div>
+      <div id="stopsWrap" hidden>
+        <div class="menuTitle">stop at</div>
+        <div id="stops"></div>
+      </div>
+      <!-- The "waiting at ..." line is itself the disclosure: one line, and
+           clicking it reveals the payload. -->
+    </div>
+    <div class="card">
+      <h2>Current decision</h2>
+      <!-- Everything about how this turn was decided, in the order it happened:
+           what the campaign was holding at, the tactic, the action, the spread
+           it was chosen from, and the scores Jev gave it. These were three
+           cards, which meant reading a decision took three places. -->
+      <details id="waiting">
+        <summary>waiting at <span class="what" id="waitName"></span></summary>
+        <div id="waitDetail"></div>
+      </details>
+      <div class="fact"><span class="k">target</span><span class="v" id="target">…</span></div>
+      <div id="tactic"></div>
+      <div class="fact" id="actionLabel" style="display:none">
+        <span class="k" id="actionKey">action</span><span class="v" id="action">…</span></div>
+      <div id="route"></div>
+      <div id="dist" style="margin-top:8px"></div>
+      <div class="scores">
+        <div class="step-label">Jev's scores</div>
+        <div id="gauges" class="muted">…</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Campaign</h2>
+      <div id="campaign"></div>
+    </div>
+    <div class="card">
+      <h2>Frontier <span class="muted" id="frontierCount"></span></h2>
+      <ul class="plain" id="frontier"><li class="muted">nothing observed yet</li></ul>
+    </div>
+    <div class="card">
+      <h2>Learned</h2>
+      <ul class="plain" id="learned"><li class="muted">nothing yet</li></ul>
+    </div>
+    <div class="card">
+      <h2>Journal <span class="muted" id="logPath"></span></h2>
+      <div id="log"></div>
+    </div>
+  </aside>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>
