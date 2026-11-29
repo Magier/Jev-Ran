@@ -1,0 +1,223 @@
+name: security-scan
+
+# On-demand, read-only security scan. It never pushes, comments, writes
+# statuses, or caches; its only outputs are the run summary and artifacts.
+# Start it from Actions -> security-scan -> Run workflow (pick any branch),
+# or: gh workflow run security-scan.yml --ref <branch>
+on:
+  workflow_dispatch:
+    inputs:
+      verify_secrets:
+        description: >-
+          Let TruffleHog verify detected credentials online. This sends each
+          candidate secret to its provider; leave off unless you need it.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Scanner pins. Bump version and checksum together; the checksum is the
+  # linux_amd64 asset's SHA-256 from the release's checksum file.
+  TRUFFLEHOG_VERSION: "3.99.9"
+  TRUFFLEHOG_SHA256: "12050095c8063bf4d34f9f6cbce6ba9fa8d0deea9d503d0570364feba093658e"
+  OSV_SCANNER_VERSION: "2.7.1"
+  OSV_SCANNER_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+  # semgrep and every dependency are hash-locked in
+  # .github/security-scan/semgrep-requirements.txt; keep the two in sync.
+  SEMGREP_VERSION: "1.185.0"
+  # semgrep/semgrep-rules commit (2026-11-10); only category=security rules are used.
+  SEMGREP_RULES_COMMIT: "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+  # Per-scanner limit, enforced inside each job so a timeout still yields a
+  # result that names the tool. Job-level timeout-minutes is the backstop.
+  SCAN_TIMEOUT: "20m"
+
+jobs:
+  secrets:
+    name: Secrets (TruffleHog)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install TruffleHog
+        continue-on-error: true
+        run: bash repo/.github/security-scan/install-tools.sh trufflehog
+
+      - name: Scan git history
+        env:
+          VERIFY_SECRETS: ${{ inputs.verify_secrets }}
+        run: bash repo/.github/security-scan/scan-secrets.sh
+
+      - name: Upload sanitized result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-result-secrets
+          path: ${{ runner.temp }}/result/secrets.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail job if the scanner did not complete
+        if: always()
+        run: python3 -I repo/.github/security-scan/result_tool.py assert-complete "$RUNNER_TEMP/result/secrets.json"
+
+  code:
+    name: Code security (Semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep and pinned rules
+        continue-on-error: true
+        run: bash repo/.github/security-scan/install-tools.sh semgrep
+
+      - name: Scan code and tests
+        run: bash repo/.github/security-scan/scan-code.sh
+
+      - name: Upload sanitized result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-result-code
+          path: ${{ runner.temp }}/result/code.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail job if the scanner did not complete
+        if: always()
+        run: python3 -I repo/.github/security-scan/result_tool.py assert-complete "$RUNNER_TEMP/result/code.json"
+
+  dependencies:
+    name: Vulnerable dependencies (OSV-Scanner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Install OSV-Scanner
+        continue-on-error: true
+        run: bash repo/.github/security-scan/install-tools.sh osv-scanner
+
+      - name: Scan manifests and lockfiles
+        run: bash repo/.github/security-scan/scan-deps.sh
+
+      - name: Upload sanitized result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-result-dependencies
+          path: ${{ runner.temp }}/result/dependencies.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail job if the scanner did not complete
+        if: always()
+        run: python3 -I repo/.github/security-scan/result_tool.py assert-complete "$RUNNER_TEMP/result/dependencies.json"
+
+  privacy:
+    name: Privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Scan tracked text files
+        run: bash repo/.github/security-scan/scan-privacy.sh
+
+      - name: Upload sanitized result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-result-privacy
+          path: ${{ runner.temp }}/result/privacy.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail job if the scanner did not complete
+        if: always()
+        run: python3 -I repo/.github/security-scan/result_tool.py assert-complete "$RUNNER_TEMP/result/privacy.json"
+
+  report:
+    name: Report
+    needs: [secrets, code, dependencies, privacy]
+    # Runs even when a scanner job failed, timed out, or was cancelled.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out report scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+          sparse-checkout: .github/security-scan
+
+      - name: Download scanner results
+        # A missing result is reported by the aggregator, not here.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: scan-result-*
+          path: ${{ runner.temp }}/results
+
+      - name: Aggregate results
+        id: aggregate
+        run: |
+          rc=0
+          python3 -I repo/.github/security-scan/aggregate.py \
+            --results "$RUNNER_TEMP/results" \
+            --report "$RUNNER_TEMP/report/security-report.json" \
+            --summary "$RUNNER_TEMP/report/security-report.md" || rc=$?
+          cat "$RUNNER_TEMP/report/security-report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-report
+          path: |
+            ${{ runner.temp }}/report/security-report.json
+            ${{ runner.temp }}/report/security-report.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Fail if the scan is incomplete
+        if: always()
+        env:
+          AGGREGATE_EXIT: ${{ steps.aggregate.outputs.exit_code }}
+        run: |
+          if [ "${AGGREGATE_EXIT:-1}" != "0" ]; then
+            echo "::error::Security scan incomplete: at least one scanner crashed, timed out, or produced no usable result. See the run summary."
+            exit 1
+          fi
+          echo "All scanners completed or were skipped. Findings are advisory."
